@@ -1,5 +1,9 @@
 # Unreleased
 
+UPGRADE NOTES:
+
+* `opennebula_virtual_machine` and `opennebula_virtual_router_instance` now require a unique `disk_label` on every inline `disk` block. For existing instances with inline disks created by 1.5 or with `TF_UUID`, add labels to the configuration and explicitly replace the instance to create labeled attachments. VM replacement also recreates nonpersistent disks. Instances with only template-inherited disks need no disk migration.
+
 ENHANCEMENTS:
 
 * resources/opennebula_virtual_machine, opennebula_template, opennebula_virtual_router_instance, opennebula_virtual_router_instance_template: add versioned write-only context entries for Terraform 1.11 or later (#626)
@@ -13,7 +17,7 @@ BUG FIXES:
 * resources/opennebula_virtual_network: fix a provider crash when updating security groups (#634)
 * resources/opennebula_security_group: allow empty rule lists and persist rule-only updates, including removal of the last rule (#599, #664)
 * resources/opennebula_virtual_machine: return an error when shrinking a disk and preserve duplicate disk definitions on update (#500)
-* resources/opennebula_virtual_machine, opennebula_virtual_router_instance: identify new disk attachments using `TF_UUID` so external resizing does not remove them from state (#598)
+* resources/opennebula_virtual_machine, opennebula_virtual_router_instance: match managed disk attachments by `disk_label` in Terraform and `TF_DISK_LABEL` in OpenNebula across reordering, refresh and updates (#598)
 * resources/opennebula_template, opennebula_virtual_router_instance_template: read `features.localtime` from OpenNebula `LOCALTIME` and update `features` attributes in place
 * resources/opennebula_template, opennebula_virtual_router_instance_template: persist `context` updates to OpenNebula and refresh `context` on read
 * resources/opennebula_template, opennebula_virtual_router_instance_template: ignore OpenNebula quote escaping when comparing `context` values such as `USER_DATA`
