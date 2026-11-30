@@ -2,7 +2,7 @@
 
 UPGRADE NOTES:
 
-* `opennebula_virtual_machine` and `opennebula_virtual_router_instance` now require a unique `disk_label` on every inline `disk` block. For existing instances with inline disks created by 1.5 or with `TF_UUID`, add labels to the configuration and explicitly replace the instance to create labeled attachments. VM replacement also recreates nonpersistent disks. Instances with only template-inherited disks need no disk migration.
+* `opennebula_virtual_machine` and `opennebula_virtual_router_instance` now require a unique `disk_label` on every inline `disk` block. For existing instances with inline disks created by 1.5, add labels to the configuration and explicitly replace the instance to create labeled attachments. VM replacement also recreates nonpersistent disks. Instances with only template-inherited disks need no disk migration.
 
 ENHANCEMENTS:
 

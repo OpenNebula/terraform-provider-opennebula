@@ -173,6 +173,10 @@ In the case of debugging the tests, we can add a configuration in the `.vscode/l
 
 Now, you can set a breakpoint in any test case and debug it executing the `Debug Terraform Provider Tests` launch configuration.
 
+### GitHub Actions acceptance tests
+
+The **Acceptance tests** workflow runs the provider suite against OpenNebula EE 7.4.2 on Ubuntu 24.04.
+
 ### OneKS acceptance test
 
 `TestAccOneKS` uses the shared provider setup and provisions a real cluster in an
