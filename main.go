@@ -4,7 +4,6 @@ import (
 	"flag"
 
 	"github.com/OpenNebula/terraform-provider-opennebula/opennebula"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/plugin"
 )
 
@@ -15,10 +14,8 @@ func main() {
 	flag.Parse()
 
 	plugin.Serve(&plugin.ServeOpts{
-		Debug: debug,
-		ProviderFunc: func() *schema.Provider {
-			return opennebula.Provider()
-		},
-		ProviderAddr: "OpenNebula/opennebula",
+		Debug:            debug,
+		GRPCProviderFunc: opennebula.ProviderServer,
+		ProviderAddr:     "OpenNebula/opennebula",
 	})
 }

@@ -1,0 +1,74 @@
+name: Acceptance tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    name: OpenNebula EE 7.4.2
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.login != 'dependabot[bot]')
+    environment: acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Install OpenNebula EE 7.4.2
+        env:
+          EE_TOKEN: ${{ secrets.OPENNEBULA_EE_TOKEN }}
+        shell: bash
+        run: |
+          IFS=: read -r repo_user repo_password <<< "$EE_TOKEN"
+          if [[ -z $repo_user || -z $repo_password ]]; then
+            echo 'Set OPENNEBULA_EE_TOKEN to the Enterprise repository username:password.' >&2
+            exit 1
+          fi
+          auth=/etc/apt/auth.conf.d/opennebula.conf
+          trap 'sudo rm -f "$auth"' EXIT
+          sudo install -m 600 /dev/null "$auth"
+          printf 'machine enterprise.opennebula.io login %s password %s\n' "$repo_user" "$repo_password" | sudo tee "$auth" >/dev/null
+          curl -fsSL https://downloads.opennebula.io/repo/repo2.key | sudo gpg --batch --dearmor -o /etc/apt/keyrings/opennebula.gpg
+          echo 'deb [signed-by=/etc/apt/keyrings/opennebula.gpg] https://enterprise.opennebula.io/repo/7.4.2/Ubuntu/24.04 stable opennebula' | sudo tee /etc/apt/sources.list.d/opennebula.list
+          sudo apt-get update
+          sudo apt-get install -y opennebula opennebula-flow opennebula-node-lxc
+
+      - name: Start OpenNebula and configure the dummy host
+        shell: bash
+        run: |
+          echo 'IM_MAD = [ NAME="dummy", EXECUTABLE="one_im_sh", ARGUMENTS="-r 3 -t 15 -w 90 dummy", THREADS=0 ]' | sudo tee -a /etc/one/monitord.conf >/dev/null
+          echo 'VM_MAD = [ NAME="dummy", EXECUTABLE="one_vmm_dummy", TYPE="xml" ]' | sudo tee -a /etc/one/oned.conf >/dev/null
+
+          sudo systemctl start opennebula
+          sudo -Hu oneadmin onedatastore update 0 --append <<< 'TM_MAD="dummy"'
+          sudo -Hu oneadmin onedatastore update 1 --append <<< $'TM_MAD="dummy"\nDS_MAD="dummy"'
+          sudo systemctl restart opennebula opennebula-flow
+          sudo -Hu oneadmin onehost create dummy -i dummy -v dummy -c 0
+          timeout 120 sudo -Hu oneadmin bash -c '
+            until onehost show dummy --xml | grep -q "<STATE>2</STATE>"; do sleep 2; done
+            until oneflow list >/dev/null; do sleep 2; done
+          '
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Run acceptance tests
+        env:
+          OPENNEBULA_ENDPOINT: http://localhost:2633/RPC2
+          OPENNEBULA_FLOW_ENDPOINT: http://localhost:2474
+          TF_ACC_TERRAFORM_VERSION: 1.13.5
+        run: |
+          IFS=: read -r OPENNEBULA_USERNAME OPENNEBULA_PASSWORD < <(sudo cat /var/lib/one/.one/one_auth)
+          export OPENNEBULA_USERNAME OPENNEBULA_PASSWORD
+          make testacc TEST=./opennebula TESTARGS='-run ^TestAcc -count=1'

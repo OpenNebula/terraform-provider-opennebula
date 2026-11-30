@@ -34,7 +34,7 @@ func resourceOpennebulaVirtualRouterInstance() *schema.Resource {
 			Delete: schema.DefaultTimeout(defaultVMTimeout),
 		},
 		Importer: &schema.ResourceImporter{
-			StateContext: schema.ImportStatePassthroughContext,
+			StateContext: importVMDisks,
 		},
 
 		Schema: mergeSchemas(

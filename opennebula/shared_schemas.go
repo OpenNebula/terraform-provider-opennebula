@@ -670,6 +670,8 @@ func makeDiskVector(diskConfig map[string]interface{}) *shared.Disk {
 		}
 
 		switch k {
+		case "disk_label":
+			disk.Add(vmDiskLabel, v.(string))
 		case "target":
 			disk.Add(shared.TargetDisk, v.(string))
 		case "driver":
@@ -856,11 +858,18 @@ func addGraphic(tpl *vm.Template, graphics []interface{}) {
 	}
 }
 
+func hasDiskSource(disk map[string]interface{}) bool {
+	return disk["image_id"] != -1 || disk["image"] != "" || disk["volatile_type"] != ""
+}
+
 func addDisks(d *schema.ResourceData, tpl *vm.Template) error {
 
-	//Generate DISK definition
 	disks := d.Get("disk").([]interface{})
-	managed := false
+	if d.Get("template_disk") != nil {
+		if err := validateVMDiskLabels(disks); err != nil {
+			return err
+		}
+	}
 	log.Printf("Number of disks: %d", len(disks))
 
 	for i := 0; i < len(disks); i++ {
@@ -870,8 +879,7 @@ func addDisks(d *schema.ResourceData, tpl *vm.Template) error {
 
 		diskconfig := disks[i].(map[string]interface{})
 
-		// ConflictsWith can't be used among attributes of a nested part: disk, nic etc.
-		// So we need to add a check here
+		// SDKv2 cannot express ConflictsWith inside disk blocks.
 		if (diskconfig["image_id"].(int) != -1 ||
 			diskconfig["image"].(string) != "") &&
 			(len(diskconfig["volatile_type"].(string)) > 0 ||
@@ -879,31 +887,13 @@ func addDisks(d *schema.ResourceData, tpl *vm.Template) error {
 			return fmt.Errorf("disk attritutes image_id or image can't be defined at the same time as volatile_type or volatile_format")
 		}
 
-		// Ignore disk creation if Image ID is -1 and Image is empty
-		if (diskconfig["image_id"].(int) == -1 &&
-			diskconfig["image"].(string) == "") &&
-			len(diskconfig["volatile_type"].(string)) == 0 {
+		if !hasDiskSource(diskconfig) {
 			continue
 		}
 
-		var disk *shared.Disk
-		// Only VM schemas have tf_uuid; reusable templates must not carry it.
-		if _, ok := diskconfig["tf_uuid"]; ok {
-			var err error
-			disk, err = makeVMDiskVector(diskconfig)
-			if err != nil {
-				return err
-			}
-			managed = true
-		} else {
-			disk = makeDiskVector(diskconfig)
-		}
-		tpl.Elements = append(tpl.Elements, disk)
+		tpl.Elements = append(tpl.Elements, makeDiskVector(diskconfig))
 	}
 
-	if managed {
-		return d.Set("disk", disks)
-	}
 	return nil
 }
 
