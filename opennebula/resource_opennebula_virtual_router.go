@@ -269,7 +269,7 @@ func flattenVirtualRouterTemplate(d *schema.ResourceData, meta interface{}, vrTp
 
 	var diags diag.Diagnostics
 
-	err := flattenTemplateSection(d, meta, &vrTpl.Template)
+	err := flattenVirtualRouterTemplateSections(d, &vrTpl.Template)
 	if err != nil {
 		diags = append(diags, diag.Diagnostic{
 			Severity: diag.Error,
@@ -577,6 +577,16 @@ func updateVirtualRouterTemplateSections(d *schema.ResourceData, tpl *dyn.Templa
 			nic.AddPair(key, value)
 		}
 	}
+}
+
+func flattenVirtualRouterTemplateSections(d *schema.ResourceData, tpl *dyn.Template) error {
+	return flattenTemplateSectionWithLookup(d, func(name string, elements map[string]interface{}) *dyn.Vector {
+		if name == "NIC" {
+			return findVirtualRouterNIC(tpl, elements)
+		}
+		vector, _ := tpl.GetVector(name)
+		return vector
+	})
 }
 
 func findVirtualRouterNIC(tpl *dyn.Template, elements map[string]interface{}) *dyn.Vector {

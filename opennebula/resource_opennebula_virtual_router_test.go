@@ -127,6 +127,60 @@ func TestUpdateVirtualRouterTemplate(t *testing.T) {
 	}
 }
 
+func TestFlattenVirtualRouterTemplateSections(t *testing.T) {
+	for _, management := range []string{"YES", "NO"} {
+		t.Run(management, func(t *testing.T) {
+			config := map[string]interface{}{
+				"name": "router", "instance_template_id": 42,
+				"template_section": []interface{}{map[string]interface{}{
+					"name": "NIC",
+					"elements": map[string]interface{}{
+						"NETWORK_ID": "7", "VROUTER_MANAGEMENT": "YES",
+					},
+				}},
+			}
+			r := &schema.Resource{Schema: resourceOpennebulaVirtualRouter().Schema}
+			d := schema.TestResourceDataRaw(t, r.Schema, config)
+			d.SetId("15")
+			tpl := vr.NewTemplate()
+			// The requested NIC is deliberately not the first vector.
+			wan := tpl.AddVector("NIC")
+			wan.AddPair("NETWORK_ID", "12")
+			nic := tpl.AddVector("NIC")
+			nic.AddPair("NETWORK_ID", "7")
+			nic.AddPair("NIC_ID", "0")
+			nic.AddPair("VROUTER_MANAGEMENT", management)
+
+			if err := flattenVirtualRouterTemplateSections(d, &tpl.Template); err != nil {
+				t.Fatal(err)
+			}
+			sections := d.Get("template_section").(*schema.Set).List()
+			if len(sections) != 1 {
+				t.Fatalf("expected one configured section, got %v", sections)
+			}
+			elements := sections[0].(map[string]interface{})["elements"].(map[string]interface{})
+			if len(elements) != 2 || elements["NETWORK_ID"] != "7" || elements["VROUTER_MANAGEMENT"] != management {
+				t.Fatalf("unexpected NIC state: %v", elements)
+			}
+			diff, err := r.SimpleDiff(context.Background(), d.State(), terraform.NewResourceConfigRaw(config), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			changed := false
+			if diff != nil {
+				for key := range diff.Attributes {
+					if strings.HasPrefix(key, "template_section.") {
+						changed = true
+					}
+				}
+			}
+			if changed != (management != "YES") {
+				t.Fatalf("unexpected plan after refresh: %v", diff)
+			}
+		})
+	}
+}
+
 func TestAccVirtualRouter(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() { testAccPreCheck(t) },
