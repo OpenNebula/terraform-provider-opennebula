@@ -46,7 +46,13 @@ func addTemplateVectors(vectorsInterface []interface{}, tpl *dyn.Template) {
 }
 
 func flattenTemplateSection(d *schema.ResourceData, meta interface{}, tpl *dynamic.Template) error {
+	return flattenTemplateSectionWithLookup(d, func(name string, elements map[string]interface{}) *dyn.Vector {
+		vector, _ := tpl.GetVector(name)
+		return vector
+	})
+}
 
+func flattenTemplateSectionWithLookup(d *schema.ResourceData, lookup func(string, map[string]interface{}) *dyn.Vector) error {
 	if vectorsInterface, ok := d.GetOk("template_section"); ok {
 
 		templateSection := make([]interface{}, 0)
@@ -56,9 +62,8 @@ func flattenTemplateSection(d *schema.ResourceData, meta interface{}, tpl *dynam
 			vecName := vector["name"].(string)
 			vecElements := vector["elements"].(map[string]interface{})
 
-			// Suppose vector key unicity
-			vectorTpl, err := tpl.GetVector(strings.ToUpper(vecName))
-			if err != nil {
+			vectorTpl := lookup(strings.ToUpper(vecName), vecElements)
+			if vectorTpl == nil {
 				continue
 			}
 
