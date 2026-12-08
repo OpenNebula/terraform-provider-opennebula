@@ -269,7 +269,7 @@ func flattenVirtualRouterTemplate(d *schema.ResourceData, meta interface{}, vrTp
 
 	var diags diag.Diagnostics
 
-	err := flattenTemplateSection(d, meta, &vrTpl.Template)
+	err := flattenVirtualRouterTemplateSections(d, &vrTpl.Template)
 	if err != nil {
 		diags = append(diags, diag.Diagnostic{
 			Severity: diag.Error,
@@ -421,43 +421,8 @@ func resourceOpennebulaVirtualRouterUpdate(ctx context.Context, d *schema.Resour
 		log.Printf("[INFO] Successfully updated group for virtual router %s\n", vrInfos.Name)
 	}
 
-	update := false
-	newTpl := vr.NewTemplate()
-	if d.HasChange("description") {
-		update = true
-		newTpl.Add("DESCRIPTION", d.Get("description").(string))
-	}
-
-	if d.HasChange("template_section") {
-
-		updateTemplateSection(d, &newTpl.Template)
-
-		update = true
-	}
-
-	if d.HasChange("tags") {
-
-		oldTagsIf, newTagsIf := d.GetChange("tags")
-		oldTags := oldTagsIf.(map[string]interface{})
-		newTags := newTagsIf.(map[string]interface{})
-
-		// delete tags
-		for k, _ := range oldTags {
-			_, ok := newTags[k]
-			if ok {
-				continue
-			}
-			newTpl.Del(strings.ToUpper(k))
-		}
-
-		// add/update tags
-		for k, v := range newTags {
-			newTpl.Del(strings.ToUpper(k))
-			newTpl.AddPair(strings.ToUpper(k), v)
-		}
-
-		update = true
-	}
+	newTpl := vrInfos.Template
+	update := updateVirtualRouterTemplate(d, &newTpl)
 
 	if update {
 		err = vrc.Update(newTpl.String(), parameters.Replace)
@@ -524,6 +489,120 @@ func resourceOpennebulaVirtualRouterDelete(ctx context.Context, d *schema.Resour
 
 	log.Printf("[INFO] Successfully deleted virtual router ID %s\n", d.Id())
 
+	return nil
+}
+
+func updateVirtualRouterTemplate(d *schema.ResourceData, tpl *vr.Template) bool {
+	update := false
+
+	// Replace requires the complete existing template. Also repair TEMPLATE_ID
+	// on routers whose metadata was lost by an earlier provider update.
+	templateID := d.Get("instance_template_id").(int)
+	currentID, err := tpl.GetInt("TEMPLATE_ID")
+	if err != nil || currentID != templateID {
+		tpl.Del("TEMPLATE_ID")
+		tpl.Add("TEMPLATE_ID", templateID)
+		update = true
+	}
+
+	if d.HasChange("description") {
+		tpl.Del("DESCRIPTION")
+		tpl.Add("DESCRIPTION", d.Get("description").(string))
+		update = true
+	}
+
+	if d.HasChange("template_section") {
+		updateVirtualRouterTemplateSections(d, &tpl.Template)
+		update = true
+	}
+
+	if d.HasChange("tags") {
+		oldTagsIf, newTagsIf := d.GetChange("tags")
+		oldTags := oldTagsIf.(map[string]interface{})
+		newTags := newTagsIf.(map[string]interface{})
+		for k := range oldTags {
+			tpl.Del(strings.ToUpper(k))
+		}
+		for k, v := range newTags {
+			tpl.Del(strings.ToUpper(k))
+			tpl.AddPair(strings.ToUpper(k), v)
+		}
+		update = true
+	}
+
+	return update
+}
+
+func updateVirtualRouterTemplateSections(d *schema.ResourceData, tpl *dyn.Template) {
+	// The shared section updater assumes unique vector names. NICs are not
+	// unique and may be owned by separate virtual_router_nic resources.
+	nics := tpl.GetVectors("NIC")
+	updateTemplateSection(d, tpl)
+	tpl.Del("NIC")
+	for _, nic := range nics {
+		tpl.Elements = append(tpl.Elements, nic)
+	}
+
+	oldSections, newSections := d.GetChange("template_section")
+	for _, section := range oldSections.(*schema.Set).List() {
+		values := section.(map[string]interface{})
+		if !strings.EqualFold(values["name"].(string), "NIC") {
+			continue
+		}
+		elements := values["elements"].(map[string]interface{})
+		if nic := findVirtualRouterNIC(tpl, elements); nic != nil {
+			for key := range elements {
+				// Removing a custom section must not detach the underlying NIC.
+				switch strings.ToUpper(key) {
+				case "NIC_ID", "NETWORK_ID", "NETWORK":
+					continue
+				}
+				nic.Del(strings.ToUpper(key))
+			}
+		}
+	}
+	for _, section := range newSections.(*schema.Set).List() {
+		values := section.(map[string]interface{})
+		if !strings.EqualFold(values["name"].(string), "NIC") {
+			continue
+		}
+		elements := values["elements"].(map[string]interface{})
+		nic := findVirtualRouterNIC(tpl, elements)
+		if nic == nil {
+			nic = tpl.AddVector("NIC")
+		}
+		for key, value := range elements {
+			key = strings.ToUpper(key)
+			nic.Del(key)
+			nic.AddPair(key, value)
+		}
+	}
+}
+
+func flattenVirtualRouterTemplateSections(d *schema.ResourceData, tpl *dyn.Template) error {
+	return flattenTemplateSectionWithLookup(d, func(name string, elements map[string]interface{}) *dyn.Vector {
+		if name == "NIC" {
+			return findVirtualRouterNIC(tpl, elements)
+		}
+		vector, _ := tpl.GetVector(name)
+		return vector
+	})
+}
+
+func findVirtualRouterNIC(tpl *dyn.Template, elements map[string]interface{}) *dyn.Vector {
+	for _, identity := range []string{"NIC_ID", "NETWORK_ID", "NETWORK"} {
+		for key, value := range elements {
+			if !strings.EqualFold(key, identity) {
+				continue
+			}
+			for _, nic := range tpl.GetVectors("NIC") {
+				if current, err := nic.GetStr(identity); err == nil && current == fmt.Sprint(value) {
+					return nic
+				}
+			}
+			return nil
+		}
+	}
 	return nil
 }
 

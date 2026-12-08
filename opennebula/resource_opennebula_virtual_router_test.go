@@ -1,15 +1,185 @@
 package opennebula
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/OpenNebula/one/src/oca/go/src/goca/schemas/shared"
+	vr "github.com/OpenNebula/one/src/oca/go/src/goca/schemas/virtualrouter"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
+
+func TestUpdateVirtualRouterTemplate(t *testing.T) {
+	section := func(management string) []interface{} {
+		return []interface{}{map[string]interface{}{
+			"name": "NIC",
+			"elements": map[string]interface{}{
+				"NETWORK_ID": "7", "VROUTER_MANAGEMENT": management,
+			},
+		}}
+	}
+	for _, tc := range []struct {
+		name       string
+		changes    map[string]interface{}
+		oldSection bool
+		missingID  bool
+		update     bool
+	}{
+		{name: "unchanged"},
+		{name: "description", changes: map[string]interface{}{"description": "new"}, update: true},
+		{name: "tags", changes: map[string]interface{}{"tags": map[string]interface{}{"env": "new"}}, update: true},
+		{name: "remove tags", changes: map[string]interface{}{"tags": map[string]interface{}{}}, update: true},
+		{name: "add management NIC section", changes: map[string]interface{}{"template_section": section("YES")}, update: true},
+		{name: "update management NIC section", oldSection: true, changes: map[string]interface{}{"template_section": section("NO")}, update: true},
+		{name: "remove management NIC section", oldSection: true, changes: map[string]interface{}{"template_section": []interface{}{}}, update: true},
+		{name: "repair missing template ID", missingID: true, update: true},
+		{name: "change template ID", changes: map[string]interface{}{"instance_template_id": 43}, update: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &schema.Resource{Schema: resourceOpennebulaVirtualRouter().Schema}
+			old := map[string]interface{}{
+				"name": "router", "instance_template_id": 42, "description": "old",
+				"tags": map[string]interface{}{"env": "old", "removed": "value"},
+			}
+			if tc.oldSection {
+				old["template_section"] = section("YES")
+			}
+			stateData := schema.TestResourceDataRaw(t, r.Schema, old)
+			stateData.SetId("15")
+			state := stateData.State()
+			config := make(map[string]interface{}, len(old))
+			for k, v := range old {
+				config[k] = v
+			}
+			for k, v := range tc.changes {
+				config[k] = v
+			}
+			diff, err := r.SimpleDiff(context.Background(), state, terraform.NewResourceConfigRaw(config), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d, err := schema.InternalMap(r.Schema).Data(state, diff)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			tpl := vr.NewTemplate()
+			if !tc.missingID {
+				tpl.Add("TEMPLATE_ID", 42)
+			}
+			tpl.Add("DESCRIPTION", "old")
+
+			tpl.Add("UNMANAGED", "keep")
+			tpl.Add("ENV", "old")
+			tpl.Add("REMOVED", "value")
+			management := tpl.AddVector("NIC")
+			management.AddPair("NETWORK_ID", "7")
+			management.AddPair("NIC_ID", "0")
+			management.AddPair("VROUTER_MANAGEMENT", "YES")
+			wan := tpl.AddVector("NIC")
+			wan.AddPair("NETWORK_ID", "12")
+			wan.AddPair("NIC_ID", "1")
+			wan.AddPair("VROUTER_IP", "100.126.128.56")
+			originalWAN := wan.String()
+
+			if update := updateVirtualRouterTemplate(d, tpl); update != tc.update {
+				t.Fatalf("update = %t, want %t", update, tc.update)
+			}
+			if id, err := tpl.GetInt("TEMPLATE_ID"); err != nil || id != config["instance_template_id"].(int) {
+				t.Fatalf("unexpected TEMPLATE_ID: %d, %v", id, err)
+			}
+			for key, want := range map[string]string{
+				"DESCRIPTION": config["description"].(string), "VROUTER": "YES", "UNMANAGED": "keep",
+			} {
+				if got, _ := tpl.GetStr(key); got != want || len(tpl.GetPairs(key)) != 1 {
+					t.Errorf("%s = %q, want exactly one %q", key, got, want)
+				}
+			}
+			for _, key := range []string{"env", "removed"} {
+				want, exists := config["tags"].(map[string]interface{})[key]
+				got, err := tpl.GetStr(strings.ToUpper(key))
+				if exists && (err != nil || got != want.(string)) || !exists && err == nil {
+					t.Errorf("unexpected tag %s: %q, %v", key, got, err)
+				}
+			}
+			if nics := tpl.GetVectors("NIC"); len(nics) != 2 || nics[1].String() != originalWAN {
+				t.Fatalf("existing NICs changed: %s", tpl.String())
+			}
+			if id, _ := management.GetStr("NIC_ID"); id != "0" {
+				t.Fatal("management NIC lost its NIC_ID")
+			}
+			wantManagement := "YES"
+			if tc.name == "update management NIC section" {
+				wantManagement = "NO"
+			} else if tc.name == "remove management NIC section" {
+				wantManagement = ""
+			}
+			if got, _ := management.GetStr("VROUTER_MANAGEMENT"); got != wantManagement {
+				t.Errorf("VROUTER_MANAGEMENT = %q, want %q", got, wantManagement)
+			}
+		})
+	}
+}
+
+func TestFlattenVirtualRouterTemplateSections(t *testing.T) {
+	for _, management := range []string{"YES", "NO"} {
+		t.Run(management, func(t *testing.T) {
+			config := map[string]interface{}{
+				"name": "router", "instance_template_id": 42,
+				"template_section": []interface{}{map[string]interface{}{
+					"name": "NIC",
+					"elements": map[string]interface{}{
+						"NETWORK_ID": "7", "VROUTER_MANAGEMENT": "YES",
+					},
+				}},
+			}
+			r := &schema.Resource{Schema: resourceOpennebulaVirtualRouter().Schema}
+			d := schema.TestResourceDataRaw(t, r.Schema, config)
+			d.SetId("15")
+			tpl := vr.NewTemplate()
+			// The requested NIC is deliberately not the first vector.
+			wan := tpl.AddVector("NIC")
+			wan.AddPair("NETWORK_ID", "12")
+			nic := tpl.AddVector("NIC")
+			nic.AddPair("NETWORK_ID", "7")
+			nic.AddPair("NIC_ID", "0")
+			nic.AddPair("VROUTER_MANAGEMENT", management)
+
+			if err := flattenVirtualRouterTemplateSections(d, &tpl.Template); err != nil {
+				t.Fatal(err)
+			}
+			sections := d.Get("template_section").(*schema.Set).List()
+			if len(sections) != 1 {
+				t.Fatalf("expected one configured section, got %v", sections)
+			}
+			elements := sections[0].(map[string]interface{})["elements"].(map[string]interface{})
+			if len(elements) != 2 || elements["NETWORK_ID"] != "7" || elements["VROUTER_MANAGEMENT"] != management {
+				t.Fatalf("unexpected NIC state: %v", elements)
+			}
+			diff, err := r.SimpleDiff(context.Background(), d.State(), terraform.NewResourceConfigRaw(config), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			changed := false
+			if diff != nil {
+				for key := range diff.Attributes {
+					if strings.HasPrefix(key, "template_section.") {
+						changed = true
+					}
+				}
+			}
+			if changed != (management != "YES") {
+				t.Fatalf("unexpected plan after refresh: %v", diff)
+			}
+		})
+	}
+}
 
 func TestAccVirtualRouter(t *testing.T) {
 	resource.Test(t, resource.TestCase{
