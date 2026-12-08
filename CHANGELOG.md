@@ -1,4 +1,4 @@
-# Unreleased
+# 1.6.0 (November 30th, 2026)
 
 UPGRADE NOTES:
 
