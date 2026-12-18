@@ -195,9 +195,6 @@ Import reads attachments with `TF_DISK_LABEL` in VM order. For an image-backed d
 * `network_id` - (Optional) ID of the virtual network to attach to the virtual machine.
 * `ip` - (Optional) IPv4 of the virtual machine on this network.
 * `ip6` - (Optional) IPv6 of the virtual machine on this network.
-* `ip6_ula` - (Optional) IPv6 ULA (Unique Local Address) of the virtual machine on this network.
-* `ip6_global` - (Optional) IPv6 global address of the virtual machine on this network.
-* `ip6_link` - (Optional) IPv6 link-local address of the virtual machine on this network.
 * `mac` - (Optional) MAC of the virtual machine on this network.
 * `model` - (Optional) Nic model driver. Example: `virtio`.
 * `virtio_queues` - (Optional) Virtio multi-queue size. Only if `model` is `virtio`.
@@ -224,9 +221,6 @@ A NIC update will be triggered in adding or removing a `nic` section, or by a mo
 * `network_id` - (Optional) ID of the virtual network to attach to the virtual machine.
 * `ip` - (Optional) IP of the virtual machine on this network.
 * `ip6` - (Optional) IPv6 of the virtual machine on this network.
-* `ip6_ula` - (Optional) IPv6 ULA (Unique Local Address) of the virtual machine on this network.
-* `ip6_global` - (Optional) IPv6 global address of the virtual machine on this network.
-* `ip6_link` - (Optional) IPv6 link-local address of the virtual machine on this network.
 * `mac` - (Optional) MAC of the virtual machine on this network.
 * `security_groups` - (Optional) List of security group IDs to use on the virtual network.
 * `method` - (Optional) Method of obtaining IP addresses (empty or `static`, `dhcp`, `skip`).

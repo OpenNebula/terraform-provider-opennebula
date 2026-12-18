@@ -205,15 +205,15 @@ func commonFieldsInNICAndAlias() map[string]*schema.Schema {
 		},
 		"ip6_ula": {
 			Type:     schema.TypeString,
-			Optional: true,
+			Computed: true,
 		},
 		"ip6_link": {
 			Type:     schema.TypeString,
-			Optional: true,
+			Computed: true,
 		},
 		"ip6_global": {
 			Type:     schema.TypeString,
-			Optional: true,
+			Computed: true,
 		},
 		"mac": {
 			Type:     schema.TypeString,
@@ -764,12 +764,6 @@ func addNicAndAliasCommonValues(nicOrAlias *shared.NIC, config map[string]interf
 			nicOrAlias.Add(shared.IP, v.(string))
 		case "ip6":
 			nicOrAlias.Add(shared.IP6, v.(string))
-		case "ip6_ula":
-			nicOrAlias.Add(shared.IP6_ULA, v.(string))
-		case "ip6_link":
-			nicOrAlias.Add(shared.IP6_LINK, v.(string))
-		case "ip6_global":
-			nicOrAlias.Add(shared.IP6_GLOBAL, v.(string))
 		case "mac":
 			nicOrAlias.Add(shared.MAC, v.(string))
 		case "security_groups":
