@@ -1243,15 +1243,9 @@ func flattenVMNICAndAliasCommonComputedAttributes(NICConfig map[string]interface
 	if len(NICConfig["ip6"].(string)) > 0 {
 		NICMap["ip6"] = NICMap["computed_ip6"]
 	}
-	if len(NICConfig["ip6_ula"].(string)) > 0 {
-		NICMap["ip6_ula"] = NICMap["computed_ip6_ula"]
-	}
-	if len(NICConfig["ip6_global"].(string)) > 0 {
-		NICMap["ip6_global"] = NICMap["computed_ip6_global"]
-	}
-	if len(NICConfig["ip6_link"].(string)) > 0 {
-		NICMap["ip6_link"] = NICMap["computed_ip6_link"]
-	}
+	NICMap["ip6_ula"] = NICMap["computed_ip6_ula"]
+	NICMap["ip6_global"] = NICMap["computed_ip6_global"]
+	NICMap["ip6_link"] = NICMap["computed_ip6_link"]
 	if len(NICConfig["mac"].(string)) > 0 {
 		NICMap["mac"] = NICMap["computed_mac"]
 	}
@@ -1372,9 +1366,6 @@ func matchNICAndAliasCommonAttributes(NICConfig map[string]interface{}, NIC shar
 	name, _ := NIC.Get(shared.Name)
 	ip, _ := NIC.Get(shared.IP)
 	ip6, _ := NIC.Get(shared.IP6)
-	ip6ULA, _ := NIC.Get(shared.IP6_ULA)
-	ip6Global, _ := NIC.Get(shared.IP6_GLOBAL)
-	ip6Link, _ := NIC.Get(shared.IP6_LINK)
 	mac, _ := NIC.Get(shared.MAC)
 	gateway, _ := NIC.Get(shared.Gateway)
 	dns, _ := NIC.Get(shared.DNS)
@@ -1385,9 +1376,6 @@ func matchNICAndAliasCommonAttributes(NICConfig map[string]interface{}, NIC shar
 		emptyOrEqual(NICConfig["name"], name) &&
 		emptyOrEqual(NICConfig["ip"], ip) &&
 		emptyOrEqual(NICConfig["ip6"], ip6) &&
-		emptyOrEqual(NICConfig["ip6_ula"], ip6ULA) &&
-		emptyOrEqual(NICConfig["ip6_global"], ip6Global) &&
-		emptyOrEqual(NICConfig["ip6_link"], ip6Link) &&
 		emptyOrEqual(NICConfig["mac"], mac) &&
 		emptyOrEqual(NICConfig["gateway"], gateway) &&
 		emptyOrEqual(NICConfig["dns"], dns)
@@ -2827,9 +2815,6 @@ func getNICUpdateDiff(oldNics []any, updatedNics []any) ([]any, []any) {
 		"network_id",
 		"ip",
 		"ip6",
-		"ip6_ula",
-		"ip6_global",
-		"ip6_link",
 		"mac",
 		"security_groups",
 		"model",
@@ -2855,9 +2840,6 @@ func getNICAliasUpdateDiff(oldNicAliases []any, updatedNicAliases []any) ([]any,
 		"parent",
 		"ip",
 		"ip6",
-		"ip6_ula",
-		"ip6_global",
-		"ip6_link",
 		"mac",
 		"security_groups",
 		"gateway",
@@ -2977,9 +2959,6 @@ func nicMatchByAttributes(nic map[string]any, otherNic map[string]any) (bool, er
 	matches := ArrayToString(nicSecGroup, ",") == ArrayToString(otherNICSecGroup, ",") &&
 		nic["ip"] == otherNic["ip"] &&
 		nic["ip6"] == otherNic["ip6"] &&
-		nic["ip6_ula"] == otherNic["ip6_ula"] &&
-		nic["ip6_global"] == otherNic["ip6_global"] &&
-		nic["ip6_link"] == otherNic["ip6_link"] &&
 		nic["mac"] == otherNic["mac"] &&
 		nic["model"] == otherNic["model"] &&
 		nic["virtio_queues"] == otherNic["virtio_queues"] &&
@@ -3003,9 +2982,6 @@ func nicAliasMatchByAttributes(nicAlias map[string]any, otherNicAlias map[string
 	matches := ArrayToString(nicAliasSecGroup, ",") == ArrayToString(otherNICAliasSecGroup, ",") &&
 		nicAlias["ip"] == otherNicAlias["ip"] &&
 		nicAlias["ip6"] == otherNicAlias["ip6"] &&
-		nicAlias["ip6_ula"] == otherNicAlias["ip6_ula"] &&
-		nicAlias["ip6_global"] == otherNicAlias["ip6_global"] &&
-		nicAlias["ip6_link"] == otherNicAlias["ip6_link"] &&
 		nicAlias["mac"] == otherNicAlias["mac"] &&
 		nicAlias["gateway"] == otherNicAlias["gateway"] &&
 		nicAlias["dns"] == otherNicAlias["dns"] &&

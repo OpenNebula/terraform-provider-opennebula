@@ -207,9 +207,9 @@ func TestAccVirtualMachineNicIpv6(t *testing.T) {
 					resource.TestCheckResourceAttr("opennebula_virtual_machine.test_ipv6", "name", "test-ipv6"),
 					resource.TestCheckResourceAttr("opennebula_virtual_machine.test_ipv6", "nic.#", "1"),
 					resource.TestCheckResourceAttr("opennebula_virtual_machine.test_ipv6", "nic.0.computed_ip6", "fd00:ffff:ffff::7"),
-					resource.TestCheckResourceAttr("opennebula_virtual_machine.test_ipv6", "nic.0.computed_ip6_global", "2001:0db8::3"),
-					resource.TestCheckResourceAttr("opennebula_virtual_machine.test_ipv6", "nic.0.computed_ip6_link", "fe80::5"),
-					resource.TestCheckResourceAttr("opennebula_virtual_machine.test_ipv6", "nic.0.computed_ip6_ula", "fd00:ffff:ffff::2"),
+					resource.TestCheckResourceAttr("opennebula_virtual_machine.test_ipv6", "nic.0.computed_ip6_global", ""),
+					resource.TestCheckResourceAttr("opennebula_virtual_machine.test_ipv6", "nic.0.computed_ip6_link", ""),
+					resource.TestCheckResourceAttr("opennebula_virtual_machine.test_ipv6", "nic.0.computed_ip6_ula", ""),
 				),
 			},
 		},
@@ -803,9 +803,6 @@ resource "opennebula_virtual_machine" "test_ipv6" {
 	nic {
 		network_id = opennebula_virtual_network.test_ipv6_1.id
         ip6 = "fd00:ffff:ffff::7"
-        ip6_global = "2001:0db8::3"
-        ip6_link = "fe80::5"
-        ip6_ula = "fd00:ffff:ffff::2"
 	}
 
     timeouts {
